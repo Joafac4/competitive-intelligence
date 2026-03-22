@@ -297,9 +297,15 @@ class BaseScraper(ABC):
         and creates one row per matched item (e.g., "Big Mac", "McTrio").
         Otherwise falls back to extracting the first item found.
         """
+        # Set location once per unique address so ETA and fees are accurate
+        last_address = None
         for entry in store_entries:
             try:
-                await self.update_geolocation(entry.lat, entry.lng)
+                if entry.address_query != last_address:
+                    await self.set_location(entry.address_query, entry.lat, entry.lng)
+                    await self.random_delay(1, 2)
+                    last_address = entry.address_query
+
                 await self.page.goto(entry.store_url, wait_until="domcontentloaded")
                 await self.random_delay(2, 4)
 
