@@ -185,6 +185,23 @@ python main.py --discover -r "Burger King,KFC,Subway" -s uber,rappi
 | Cancun | 1 | Zona Hotelera |
 | Tijuana | 1 | Aviacion |
 
+## Known Limitations
+
+- **DiDi Food requires authentication** — Unlike Rappi and Uber Eats (publicly browsable), DiDi Food redirects to a login page. The scraper supports automatic login via `.env` credentials, but a DiDi account is required.
+- **Service fee is rarely visible** — Most platforms only show the service fee at checkout, not on the store page. This field is often null in the output.
+- **Item extraction is not product-specific** — The scraper captures the first menu item and price on the store page, not a specific product (e.g., "Big Mac"). Comparing the exact same item across platforms requires navigating into product detail pages, which is a planned improvement.
+- **Rappi geolocation fallback** — Rappi's location picker UI changes frequently. The scraper falls back to the browser geolocation API, which works for search results but may not reflect the exact address.
+- **Selector fragility** — Web scrapers depend on DOM structure, which platforms change without notice. Selectors may need periodic updates.
+
+## Ethical Considerations
+
+- **Rate limiting** — Random delays (1.5–3.5s) between all actions to avoid overloading servers.
+- **Sequential execution** — One browser at a time, no parallel requests to the same platform.
+- **Stealth config** — Webdriver flag is hidden to avoid bot detection, but no aggressive anti-detection measures (no proxy rotation, no CAPTCHA solving).
+- **No account abuse** — DiDi login uses legitimate credentials; no fake accounts.
+- **Public data only** — All scraped data is publicly visible to any user browsing the platform. No authentication-gated data is extracted (except DiDi, which requires a regular user account).
+- **robots.txt** — Rappi and Uber Eats robots.txt were reviewed. The scraper accesses the same pages a normal user would visit.
+
 ## Tech Stack
 
 - **Playwright** — Browser automation with stealth config

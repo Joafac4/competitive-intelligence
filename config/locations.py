@@ -1,4 +1,17 @@
-"""20 realistic test addresses across major cities in Mexico."""
+"""20 representative delivery addresses across 8 Mexican cities.
+
+Selection criteria:
+- Geographic diversity: 8 cities covering north (Tijuana, Monterrey),
+  center (CDMX, Puebla, Queretaro, Guadalajara), and southeast
+  (Merida, Cancun) regions.
+- Urban density mix: high-density commercial zones (Reforma, Polanco,
+  Masaryk), mid-density residential (Roma Norte, Del Valle, Monraz),
+  and university/tech corridors (Tecnologico, Universidad).
+- Platform coverage: all addresses are within delivery zones for Rappi
+  and Uber Eats in Mexico.
+- Population weight: CDMX (5 addresses) and Monterrey/Guadalajara
+  (4 each) reflect their larger delivery market share.
+"""
 
 LOCATIONS = [
     # CDMX
