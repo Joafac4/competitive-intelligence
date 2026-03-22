@@ -1,0 +1,12 @@
+[project]
+name = "rappi-scraper"
+version = "0.1.0"
+description = "Competitive Intelligence scraper for Rappi, Uber Eats & DiDi Food"
+requires-python = ">=3.14"
+dependencies = [
+    "playwright>=1.49",
+    "pandas>=2.2",
+    "python-dotenv>=1.0",
+    "streamlit>=1.30",
+    "plotly>=5.18",
+]
