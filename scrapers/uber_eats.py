@@ -219,12 +219,21 @@ class UberEatsScraper(BaseScraper):
             if match:
                 metrics.service_fee = float(match.group(1).replace(",", ""))
 
-        eta_elements = self.page.locator('text=/\\d+\\s*min/')
-        if await eta_elements.count() > 0:
-            eta_text = (await eta_elements.first.inner_text()).strip()
-            match = re.search(r"(\d+)", eta_text)
-            if match:
-                metrics.eta_minutes = int(match.group(1))
+        # ETA can load asynchronously; try multiple patterns
+        for eta_sel in (
+            'text=/\\d+[–-]\\d+\\s*min/',   # "15–25 min" range format
+            'text=/\\d+\\s*min/',             # "20 min" simple format
+            '[data-testid*="time"]',
+            '[data-testid*="eta"]',
+        ):
+            eta_el = self.page.locator(eta_sel).first
+            if await eta_el.count() > 0:
+                eta_text = (await eta_el.inner_text()).strip()
+                # Extract first number from text like "15–25 min" or "20 min"
+                match = re.search(r"(\d+)", eta_text)
+                if match:
+                    metrics.eta_minutes = int(match.group(1))
+                    break
 
         promos = await self.safe_texts('[data-testid*="promo"], [data-testid*="offer"]')
         if not promos:
