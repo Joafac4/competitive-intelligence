@@ -122,6 +122,64 @@ class BaseScraper(ABC):
     async def get_store_name(self) -> str | None:
         """Return the restaurant name from the current store page."""
 
+    async def extract_menu_items(self) -> list[tuple[str, float]]:
+        """Scan page for all visible (item_name, price) pairs.
+
+        Default implementation looks for common patterns. Scrapers can
+        override for platform-specific extraction.
+        """
+        import re
+        items: list[tuple[str, float]] = []
+        try:
+            price_els = self.page.locator('text=/^\\$\\s*\\d/')
+            count = await price_els.count()
+            for i in range(min(count, 40)):
+                el = price_els.nth(i)
+                price_text = (await el.inner_text()).strip()
+                match = re.search(r"\$\s*([\d,.]+)", price_text)
+                if not match:
+                    continue
+                price = float(match.group(1).replace(",", ""))
+                if price < 2:
+                    continue
+
+                # Walk up to find the item name near this price
+                name = None
+                for tag in ("h3", "h4", "span", "p", "div"):
+                    sibling = el.locator(f"xpath=ancestor::*[1]//{tag}")
+                    if await sibling.count() > 0:
+                        candidate = (await sibling.first.inner_text()).strip()
+                        if 2 < len(candidate) < 80 and "$" not in candidate:
+                            name = candidate
+                            break
+                if name and not any(name == n for n, _ in items):
+                    items.append((name, price))
+        except Exception:
+            pass
+        return items
+
+    @staticmethod
+    def match_target_items(
+        menu_items: list[tuple[str, float]],
+        targets: list[str],
+    ) -> list[tuple[str, str, float]]:
+        """Match menu items against target product names.
+
+        Returns list of (target_name, actual_name, price) for matches found.
+        Uses case-insensitive substring matching.
+        """
+        matches: list[tuple[str, str, float]] = []
+        used_targets: set[str] = set()
+        for target in targets:
+            target_lower = target.lower()
+            for item_name, price in menu_items:
+                if target_lower in item_name.lower() or item_name.lower() in target_lower:
+                    if target not in used_targets:
+                        matches.append((target, item_name, price))
+                        used_targets.add(target)
+                        break
+        return matches
+
     async def scrape(
         self,
         locations: list[dict],
@@ -231,17 +289,48 @@ class BaseScraper(ABC):
     async def scrape_direct(
         self,
         store_entries: list[StoreEntry],
+        target_items: list[str] | None = None,
     ) -> pd.DataFrame:
-        """Phase 2: scrape metrics by navigating directly to saved store URLs."""
+        """Phase 2: scrape metrics by navigating directly to saved store URLs.
+
+        If target_items is provided, scans the menu for specific products
+        and creates one row per matched item (e.g., "Big Mac", "McTrio").
+        Otherwise falls back to extracting the first item found.
+        """
         for entry in store_entries:
             try:
                 await self.update_geolocation(entry.lat, entry.lng)
                 await self.page.goto(entry.store_url, wait_until="domcontentloaded")
                 await self.random_delay(2, 4)
 
-                metrics = await self.extract_metrics(entry.restaurant_name, entry.address_query)
-                metrics.restaurant_query = entry.restaurant_query
-                self.results.append(metrics)
+                base_metrics = await self.extract_metrics(entry.restaurant_name, entry.address_query)
+                base_metrics.restaurant_query = entry.restaurant_query
+
+                if target_items:
+                    menu = await self.extract_menu_items()
+                    matches = self.match_target_items(menu, target_items)
+                    if matches:
+                        for target_name, actual_name, price in matches:
+                            m = RestaurantMetrics(
+                                platform=base_metrics.platform,
+                                restaurant_name=base_metrics.restaurant_name,
+                                address_query=base_metrics.address_query,
+                                restaurant_query=entry.restaurant_query,
+                                item_name=actual_name,
+                                item_price=price,
+                                delivery_fee=base_metrics.delivery_fee,
+                                service_fee=base_metrics.service_fee,
+                                eta_minutes=base_metrics.eta_minutes,
+                                promotions=base_metrics.promotions,
+                                available=True,
+                            )
+                            self.results.append(m)
+                    else:
+                        # No target items matched — keep original with what was found
+                        self.results.append(base_metrics)
+                else:
+                    self.results.append(base_metrics)
+
             except Exception as e:
                 print(f"[{self.PLATFORM}] Error scraping '{entry.restaurant_name}' at {entry.store_url}: {e}")
                 self.results.append(

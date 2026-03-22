@@ -245,6 +245,39 @@ class UberEatsScraper(BaseScraper):
             return float(match.group(1).replace(",", ""))
         return None
 
+    async def extract_menu_items(self) -> list[tuple[str, float]]:
+        """Extract menu items from Uber Eats store page."""
+        items: list[tuple[str, float]] = []
+        try:
+            # Uber Eats uses li elements with item labels and price spans
+            item_els = self.page.locator('[data-testid="item-thumbnail-label"]')
+            count = await item_els.count()
+            for i in range(min(count, 30)):
+                try:
+                    item_el = item_els.nth(i)
+                    name = (await item_el.inner_text()).strip()
+                    if not name or len(name) < 2:
+                        continue
+                    # Find price in the same parent container
+                    parent = item_el.locator("xpath=ancestor::li[1]")
+                    if await parent.count() == 0:
+                        parent = item_el.locator("xpath=ancestor::*[3]")
+                    price_el = parent.locator('span:has-text("$")').first
+                    if await price_el.count() > 0:
+                        price_text = (await price_el.inner_text()).strip()
+                        match = re.search(r"\$\s*([\d,.]+)", price_text)
+                        if match:
+                            price = float(match.group(1).replace(",", ""))
+                            if price > 1:
+                                items.append((name, price))
+                except Exception:
+                    continue
+        except Exception:
+            pass
+        if not items:
+            return await super().extract_menu_items()
+        return items
+
     @staticmethod
     def _parse_delivery_fee(text: str) -> float:
         match = re.search(r"MXN\$?([\d,.]+)", text)

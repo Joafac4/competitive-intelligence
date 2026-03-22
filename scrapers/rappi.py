@@ -232,6 +232,36 @@ class RappiScraper(BaseScraper):
 
         return metrics
 
+    async def extract_menu_items(self) -> list[tuple[str, float]]:
+        """Extract all menu items from Rappi using JSON-LD structured data."""
+        items: list[tuple[str, float]] = []
+        jsonld = await self._extract_jsonld()
+        if not jsonld:
+            return await super().extract_menu_items()
+
+        menu = jsonld.get("hasMenu", {})
+        if isinstance(menu, list):
+            menu = menu[0] if menu else {}
+        if not isinstance(menu, dict):
+            return items
+
+        for section in (menu.get("hasMenuSection", []) or []):
+            if not isinstance(section, dict):
+                continue
+            for item in (section.get("hasMenuItem", []) or []):
+                if not isinstance(item, dict):
+                    continue
+                name = item.get("name")
+                offers = item.get("offers", {})
+                if isinstance(offers, dict) and "price" in offers and name:
+                    try:
+                        price = float(offers["price"])
+                        if price > 1:
+                            items.append((name, price))
+                    except (ValueError, TypeError):
+                        pass
+        return items
+
     @staticmethod
     def _parse_price(text: str) -> float | None:
         match = re.search(r"\$\s*([\d,.]+)", text)

@@ -33,6 +33,15 @@ DEFAULT_RESTAURANTS = [
 ]
 DEFAULT_SCRAPERS = [UberEatsScraper, RappiScraper, DidiScraper]
 
+# Target items to search for on each restaurant page.
+# When set, the scraper creates one row per matched item instead of
+# just grabbing the first item found.
+TARGET_ITEMS: dict[str, list[str]] = {
+    "McDonald's": ["Big Mac", "McTrio", "McNuggets", "Combo", "Cuarto de Libra"],
+    "Starbucks": ["Cappuccino", "Latte", "Frappuccino", "Americano"],
+    "Domino's Pizza": ["Pepperoni", "Hawaiana", "Mediana", "Grande"],
+}
+
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
@@ -142,12 +151,21 @@ async def phase_direct(scrapers, headless, stores_path) -> None:
     print_config("PHASE 2: DIRECT SCRAPING", scrapers, headless,
                  Stores=f"{total} from {stores_path}")
 
+    # Build target items list from store entries' restaurant queries
+    all_targets: list[str] = []
+    for entries in stores_by_platform.values():
+        for e in entries:
+            if e.restaurant_query in TARGET_ITEMS:
+                for item in TARGET_ITEMS[e.restaurant_query]:
+                    if item not in all_targets:
+                        all_targets.append(item)
+
     results = []
     for platform, entries in stores_by_platform.items():
         scraper_cls = platform_to_cls[platform]
         try:
             async with scraper_cls(headless=headless) as scraper:
-                df = await scraper.scrape_direct(entries)
+                df = await scraper.scrape_direct(entries, target_items=all_targets or None)
                 scraper.export_csv(os.path.join(settings.OUTPUT_DIR, f"{scraper.PLATFORM}.csv"))
                 results.append(df)
         except Exception as e:
